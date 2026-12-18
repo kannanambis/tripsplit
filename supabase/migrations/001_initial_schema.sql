@@ -29,6 +29,7 @@ create table public.trip_members (
   role text not null default 'member' check (role in ('admin','member')),
   created_at timestamptz not null default now()
 );
+alter table public.trip_members add constraint trip_members_id_trip unique (id, trip_id);  -- target for composite FKs below
 create unique index trip_members_one_user_per_trip on public.trip_members (trip_id, user_id) where user_id is not null;
 
 create table public.trip_invites (
@@ -56,42 +57,52 @@ create table public.expenses (
   recurring_group uuid,
   receipt_path text,
   created_by uuid not null default auth.uid() references auth.users(id),
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  constraint expenses_id_trip unique (id, trip_id)
 );
 create table public.expense_payers (
-  expense_id uuid not null references public.expenses(id) on delete cascade,
+  expense_id uuid not null,
   trip_id uuid not null references public.trips(id) on delete cascade,
-  member_id uuid not null references public.trip_members(id) on delete cascade,
+  member_id uuid not null,
   amount bigint not null,
-  primary key (expense_id, member_id)
+  primary key (expense_id, member_id),
+  -- composite FKs: payer/split rows must belong to the SAME trip as the expense and the member
+  foreign key (expense_id, trip_id) references public.expenses(id, trip_id) on delete cascade,
+  foreign key (member_id, trip_id) references public.trip_members(id, trip_id) on delete cascade
 );
 create table public.expense_splits (
-  expense_id uuid not null references public.expenses(id) on delete cascade,
+  expense_id uuid not null,
   trip_id uuid not null references public.trips(id) on delete cascade,
-  member_id uuid not null references public.trip_members(id) on delete cascade,
+  member_id uuid not null,
   amount bigint not null,
-  primary key (expense_id, member_id)
+  primary key (expense_id, member_id),
+  -- composite FKs: payer/split rows must belong to the SAME trip as the expense and the member
+  foreign key (expense_id, trip_id) references public.expenses(id, trip_id) on delete cascade,
+  foreign key (member_id, trip_id) references public.trip_members(id, trip_id) on delete cascade
 );
 create table public.expense_items (
   id uuid primary key default gen_random_uuid(),
-  expense_id uuid not null references public.expenses(id) on delete cascade,
+  expense_id uuid not null,
   trip_id uuid not null references public.trips(id) on delete cascade,
   name text not null,
   amount bigint not null,
-  assignees uuid[] not null default '{}'
+  assignees uuid[] not null default '{}',
+  foreign key (expense_id, trip_id) references public.expenses(id, trip_id) on delete cascade
 );
 create table public.settlements (
   id uuid primary key default gen_random_uuid(),
   trip_id uuid not null references public.trips(id) on delete cascade,
-  from_member uuid not null references public.trip_members(id) on delete cascade,
-  to_member uuid not null references public.trip_members(id) on delete cascade,
+  from_member uuid not null,
+  to_member uuid not null,
   amount bigint not null check (amount > 0),
   currency text not null,
   base_amount bigint not null,
   method text not null default 'cash',
   settled_on date not null default current_date,
   note text not null default '',
-  created_at timestamptz not null default now()
+  created_at timestamptz not null default now(),
+  foreign key (from_member, trip_id) references public.trip_members(id, trip_id) on delete cascade,
+  foreign key (to_member, trip_id) references public.trip_members(id, trip_id) on delete cascade
 );
 create table public.activity_logs (
   id uuid primary key default gen_random_uuid(),
@@ -202,6 +213,16 @@ create policy activity_insert on public.activity_logs for insert to authenticate
 
 -- keep-alive: anyone may read the single heartbeat row (that GET is what stops the free-tier pause)
 create policy heartbeat_read on public.heartbeat for select to anon, authenticated using (true);
+
+-- Identity columns are immutable from the client. RLS only checks WHO may update a row, not WHICH columns,
+-- so without this a member could move their membership row into any trip (trip_id) or take over an
+-- expense's creator rights (created_by). Column-level grants close both.
+revoke update on public.trip_members from anon, authenticated;
+grant update (name, email, role, status) on public.trip_members to authenticated;
+revoke update on public.expenses from anon, authenticated;
+grant update (description, category, expense_date, notes, currency, amount, rate, rate_date, base_amount, split_mode, extras, receipt_path) on public.expenses to authenticated;
+revoke update on public.trips from anon, authenticated;
+grant update (title, emoji, start_date, end_date, base_currency) on public.trips to authenticated;
 
 -- ───────── RPCs ─────────
 -- Look at an invite before joining (the caller is not a member yet, so RLS would hide everything).

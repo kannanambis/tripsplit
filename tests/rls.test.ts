@@ -1,0 +1,204 @@
+import { PGlite } from '@electric-sql/pglite'
+import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto'
+import { readFileSync } from 'node:fs'
+import { beforeAll, describe, expect, it } from 'vitest'
+
+// Minimal stand-ins for the Supabase-provided pieces the migration relies on.
+const SUPABASE_STUBS = `
+create role anon nologin; create role authenticated nologin;
+create schema auth;
+create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb not null default '{}', is_anonymous boolean not null default false);
+create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+create schema storage;
+create table storage.buckets (id text primary key, name text, public boolean);
+create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text, name text, owner uuid default auth.uid());
+alter table storage.objects enable row level security;
+create function storage.foldername(name text) returns text[] language sql immutable as $$ select (string_to_array(name, '/'))[1:cardinality(string_to_array(name, '/')) - 1] $$;
+create publication supabase_realtime;
+grant usage on schema public, auth, storage to anon, authenticated;
+grant select on auth.users to authenticated;
+grant select, insert on storage.objects to authenticated; grant select on storage.buckets to authenticated;
+alter default privileges in schema public grant all on tables to anon, authenticated;
+alter default privileges in schema public grant execute on functions to anon, authenticated;
+`
+const A = '00000000-0000-4000-8000-00000000000a', B = '00000000-0000-4000-8000-00000000000b', C = '00000000-0000-4000-8000-00000000000c'
+let db: PGlite
+const id = () => crypto.randomUUID()
+
+/** Run `fn` as an authenticated user (RLS applies), always restoring the superuser afterwards. */
+async function as<T>(user: string | null, fn: () => Promise<T>): Promise<T> {
+  await db.query(`select set_config('request.jwt.claim.sub', $1, false)`, [user ?? ''])
+  await db.exec(user ? 'set role authenticated' : 'set role anon')
+  try { return await fn() } finally { await db.exec('reset role') }
+}
+const rows = async (sql: string, p: unknown[] = []) => (await db.query<Record<string, unknown>>(sql, p)).rows
+const fails = (p: Promise<unknown>) => p.then(() => false, () => true)
+
+async function newTrip(owner: string, title = 'Trip') {
+  return as(owner, async () => (await rows(`insert into trips (title, start_date, end_date) values ($1, '2026-01-01', '2026-01-05') returning id`, [title]))[0].id as string)
+}
+const join = async (user: string, trip: string, claim?: string) => { const tk = await token(trip); return as(user, () => db.query(`select accept_trip_invite($1, $2)`, [tk, claim ?? null])) }
+const memberOf = async (trip: string, user: string) => (await rows(`select id from trip_members where trip_id=$1 and user_id=$2`, [trip, user]))[0].id as string
+const token = async (trip: string) => (await rows(`select token from trip_invites where trip_id=$1`, [trip]))[0].token as string
+const expensePayload = (trip: string, payer: string, ...others: string[]) => ({
+  id: id(), trip_id: trip, description: 'Dinner', category: 'Food', expense_date: '2026-01-02', currency: 'USD', amount: 3000, rate: 1, base_amount: 3000, split_mode: 'equal',
+  payers: [{ member_id: payer, amount: 3000 }], splits: [payer, ...others].map((m, i, a) => ({ member_id: m, amount: 3000 / a.length })), items: [],
+})
+
+beforeAll(async () => {
+  db = new PGlite({ extensions: { pgcrypto } })
+  await db.exec('create extension pgcrypto')
+  await db.exec(SUPABASE_STUBS)
+  await db.exec(readFileSync('supabase/migrations/001_initial_schema.sql', 'utf8'))
+  for (const [u, n] of [[A, 'alice'], [B, 'bob'], [C, 'carol']]) await db.query(`insert into auth.users (id, email, raw_user_meta_data) values ($1, $2, $3)`, [u, `${n}@x.test`, JSON.stringify({ name: n })])
+}, 60_000)
+
+describe('migration + trip creation', () => {
+  it('creates profiles via trigger and makes the creator an accepted admin with an invite token', async () => {
+    expect((await rows(`select name from profiles where id=$1`, [A]))[0].name).toBe('alice')
+    const t = await newTrip(A)
+    const m = (await rows(`select role, status from trip_members where trip_id=$1`, [t]))[0]
+    expect(m).toEqual({ role: 'admin', status: 'accepted' })
+    expect((await token(t)).length).toBe(32)
+  })
+  it('cannot create a trip on behalf of someone else', async () => {
+    expect(await fails(as(B, () => db.query(`insert into trips (title, start_date, end_date, created_by) values ('x','2026-01-01','2026-01-02',$1)`, [A])))).toBe(true)
+  })
+})
+
+describe('outsiders see and change nothing', () => {
+  let t: string, aliceM: string
+  beforeAll(async () => {
+    t = await newTrip(A, 'Private'); aliceM = await memberOf(t, A)
+    await as(A, () => db.query(`select save_expense($1::jsonb)`, [JSON.stringify(expensePayload(t, aliceM))]))
+  })
+  it('cannot read trips, members, expenses, invites, activity', async () => {
+    for (const tbl of ['trips', 'trip_members', 'trip_invites', 'expenses', 'expense_payers', 'expense_splits']) {
+      const col = tbl === 'trips' ? 'id' : 'trip_id'
+      expect(await as(B, () => rows(`select 1 from ${tbl} where ${col}=$1`, [t])), tbl).toHaveLength(0)
+    }
+  })
+  it('cannot write an expense, settlement, member or activity row into the trip', async () => {
+    expect(await fails(as(B, () => db.query(`select save_expense($1::jsonb)`, [JSON.stringify(expensePayload(t, aliceM))])))).toBe(true)
+    expect(await fails(as(B, () => db.query(`insert into trip_members (trip_id, name) values ($1,'evil')`, [t])))).toBe(true)
+    expect(await fails(as(B, () => db.query(`insert into activity_logs (trip_id, actor_name, action, summary) values ($1,'b','added','x')`, [t])))).toBe(true)
+  })
+  it('cannot delete or edit the trip, and anon sees nothing', async () => {
+    await as(B, () => db.query(`delete from trips where id=$1`, [t])); await as(B, () => db.query(`update trips set title='pwned' where id=$1`, [t]))
+    expect((await rows(`select title from trips where id=$1`, [t]))[0].title).toBe('Private')
+    expect(await as(null, () => rows(`select 1 from trips`))).toHaveLength(0)
+  })
+  it('anon can read only the heartbeat row (keep-alive)', async () => {
+    expect(await as(null, () => rows(`select id from heartbeat`))).toHaveLength(1)
+    const upd = await as(null, () => db.query(`update heartbeat set beat = '2000-01-01'`))
+    expect(upd.affectedRows).toBe(0)
+  })
+})
+
+describe('invite flow: placeholder claim', () => {
+  let t: string, aliceM: string, dev: string
+  beforeAll(async () => {
+    t = await newTrip(A, 'Claim'); aliceM = await memberOf(t, A)
+    dev = (await as(A, () => rows(`insert into trip_members (trip_id, name, status) values ($1,'Dev','placeholder') returning id`, [t])))[0].id as string
+    await as(A, () => db.query(`select save_expense($1::jsonb)`, [JSON.stringify(expensePayload(t, aliceM, dev))]))
+  })
+  it('previews an invite before joining, and rejects bad tokens', async () => {
+    const tk = await token(t)
+    const p = (await as(B, () => rows(`select preview_trip_invite($1) as p`, [tk])))[0].p as { trip: { title: string }; members: { claimable: boolean }[] }
+    expect(p.trip.title).toBe('Claim'); expect(p.members.filter((m) => m.claimable)).toHaveLength(1)
+    expect((await as(B, () => rows(`select preview_trip_invite('nope') as p`)))[0].p).toBeNull()
+    expect(await fails(as(B, () => db.query(`select accept_trip_invite('nope')`)))).toBe(true)
+  })
+  it('claiming links Bob to the placeholder so earlier expenses become his', async () => {
+    await join(B, t, dev)
+    const m = (await rows(`select user_id, status from trip_members where id=$1`, [dev]))[0]
+    expect(m).toEqual({ user_id: B, status: 'accepted' })
+    expect(await as(B, () => rows(`select * from expenses where trip_id=$1`, [t]))).toHaveLength(1)
+    expect((await as(B, () => rows(`select amount from expense_splits where member_id=$1`, [dev])))).toHaveLength(1)
+    expect((await rows(`select count(*)::int as n from trip_members where trip_id=$1`, [t]))[0].n).toBe(2) // no duplicate row
+  })
+  it('cannot claim someone who already joined, and cannot claim into another trip', async () => {
+    const t2 = await newTrip(A, 'Other'); const other = (await as(A, () => rows(`insert into trip_members (trip_id, name) values ($1,'Zed') returning id`, [t2])))[0].id
+    await join(C, t, dev) // dev already taken -> C joins as new member
+    expect((await rows(`select user_id from trip_members where id=$1`, [dev]))[0].user_id).toBe(B)
+    await join(C, t, other) // other belongs to t2 -> ignored
+    expect((await rows(`select user_id from trip_members where id=$1`, [other]))[0].user_id).toBeNull()
+  })
+  it('re-accepting is idempotent', async () => {
+    await join(B, t)
+    expect((await rows(`select count(*)::int as n from trip_members where trip_id=$1 and user_id=$2`, [t, B]))[0].n).toBe(1)
+  })
+})
+
+describe('roles inside a trip', () => {
+  let t: string, aliceM: string, bobM: string, exp: ReturnType<typeof expensePayload>
+  beforeAll(async () => {
+    t = await newTrip(A, 'Roles'); aliceM = await memberOf(t, A)
+    await join(B, t); bobM = await memberOf(t, B)
+    exp = expensePayload(t, aliceM, bobM)
+    await as(A, () => db.query(`select save_expense($1::jsonb)`, [JSON.stringify(exp)]))
+  })
+  it('members can add expenses and settlements', async () => {
+    await as(B, () => db.query(`select save_expense($1::jsonb)`, [JSON.stringify(expensePayload(t, bobM, aliceM))]))
+    await as(B, () => db.query(`insert into settlements (trip_id, from_member, to_member, amount, currency, base_amount) values ($1,$2,$3,500,'USD',500)`, [t, bobM, aliceM]))
+    expect((await rows(`select count(*)::int as n from expenses where trip_id=$1`, [t]))[0].n).toBe(2)
+  })
+  it('members cannot add people, promote themselves, or delete others\' expenses', async () => {
+    expect(await fails(as(B, () => db.query(`insert into trip_members (trip_id, name) values ($1,'sneaky')`, [t])))).toBe(true)
+    expect(await fails(as(B, () => db.query(`update trip_members set role='admin' where id=$1`, [bobM])))).toBe(true)
+    expect((await rows(`select role from trip_members where id=$1`, [bobM]))[0].role).toBe('member')
+    await as(B, () => db.query(`delete from expenses where id=$1`, [exp.id]))
+    expect(await rows(`select 1 from expenses where id=$1`, [exp.id])).toHaveLength(1)
+  })
+  it('a member cannot move their own membership row into another trip (privilege escalation)', async () => {
+    const victim = await newTrip(C, 'Victim'), mine = await newTrip(A, 'Mine') // Bob's row in `mine` has no expense rows pinning it
+    await join(B, mine); const row = await memberOf(mine, B)
+    expect(await fails(as(B, () => db.query(`update trip_members set trip_id=$1 where id=$2`, [victim, row])))).toBe(true)
+    expect(await as(B, () => rows(`select 1 from trips where id=$1`, [victim]))).toHaveLength(0)
+  })
+  it('a member cannot reassign their row to a different user', async () => {
+    expect(await fails(as(B, () => db.query(`update trip_members set user_id=$1 where id=$2`, [C, bobM])))).toBe(true)
+    expect((await rows(`select user_id from trip_members where id=$1`, [bobM]))[0].user_id).toBe(B)
+  })
+  it('a member cannot take over an expense by rewriting created_by', async () => {
+    expect(await fails(as(B, () => db.query(`update expenses set created_by=$1 where id=$2`, [B, exp.id])))).toBe(true)
+    await as(B, () => db.query(`delete from expenses where id=$1`, [exp.id]))
+    expect(await rows(`select 1 from expenses where id=$1`, [exp.id])).toHaveLength(1)
+  })
+  it('the creator of an expense, and any admin, can delete it', async () => {
+    await as(A, () => db.query(`delete from expenses where id=$1`, [exp.id]))
+    expect(await rows(`select 1 from expenses where id=$1`, [exp.id])).toHaveLength(0)
+  })
+  it('activity logs cannot be forged as another user or edited', async () => {
+    expect(await fails(as(B, () => db.query(`insert into activity_logs (trip_id, actor_id, actor_name, action, summary) values ($1,$2,'alice','added','x')`, [t, A])))).toBe(true)
+    await as(B, () => db.query(`insert into activity_logs (trip_id, actor_name, action, summary) values ($1,'bob','added','ok')`, [t]))
+    await as(B, () => db.query(`update activity_logs set summary='rewritten' where trip_id=$1`, [t]))
+    expect(await rows(`select 1 from activity_logs where summary='rewritten'`)).toHaveLength(0)
+  })
+})
+
+describe('save_expense', () => {
+  it('replaces payers/splits atomically on edit', async () => {
+    const t = await newTrip(A, 'Edit'); const a = await memberOf(t, A)
+    const e = expensePayload(t, a); await as(A, () => db.query(`select save_expense($1::jsonb)`, [JSON.stringify(e)]))
+    const e2 = { ...e, amount: 5000, base_amount: 5000, payers: [{ member_id: a, amount: 5000 }], splits: [{ member_id: a, amount: 5000 }] }
+    await as(A, () => db.query(`select save_expense($1::jsonb)`, [JSON.stringify(e2)]))
+    expect(Number((await rows(`select amount from expenses where id=$1`, [e.id]))[0].amount)).toBe(5000)
+    expect(await rows(`select amount from expense_splits where expense_id=$1`, [e.id])).toHaveLength(1)
+  })
+  it('refuses payers/splits that point at a member of a different trip', async () => {
+    const t1 = await newTrip(A, 'T1'), t2 = await newTrip(C, 'T2'); const a = await memberOf(t1, A), cM = await memberOf(t2, C)
+    const e = expensePayload(t1, a, cM)
+    expect(await fails(as(A, () => db.query(`select save_expense($1::jsonb)`, [JSON.stringify(e)])))).toBe(true)
+  })
+})
+
+describe('receipts bucket', () => {
+  it('only trip members can upload or read receipt files for that trip', async () => {
+    const t = await newTrip(A, 'Receipts')
+    await as(A, () => db.query(`insert into storage.objects (bucket_id, name) values ('receipts', $1)`, [`${t}/r.jpg`]))
+    expect(await fails(as(B, () => db.query(`insert into storage.objects (bucket_id, name) values ('receipts', $1)`, [`${t}/evil.jpg`])))).toBe(true)
+    expect(await as(B, () => rows(`select 1 from storage.objects where bucket_id='receipts' and name like $1`, [`${t}/%`]))).toHaveLength(0)
+    expect(await as(A, () => rows(`select 1 from storage.objects where bucket_id='receipts' and name like $1`, [`${t}/%`]))).toHaveLength(1)
+  })
+})
