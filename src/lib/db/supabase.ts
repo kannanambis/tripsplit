@@ -156,7 +156,7 @@ export function createSupabaseRepo(): Repo {
       const trip = toTrip(r.trip, token)
       return { trip, members: r.members.map((m) => ({ id: m.id, tripId: trip.id, userId: m.claimable ? null : 'x', name: m.name, status: m.status, role: 'member' as const })) }
     },
-    async acceptInvite(token, claim) { return q<string>(sb.rpc('accept_trip_invite', { invite_token: token, claim_member: claim ?? null })) },
+    async acceptInvite(token, o) { return q<string>(sb.rpc('accept_trip_invite', { invite_token: token, claim_member: o?.claimMemberId ?? null, p_name: o?.name ?? null, p_email: o?.email ?? null })) },
     async uploadReceipt(tripId, file) {
       const path = `${tripId}/${uid()}.jpg`
       const { error } = await sb.storage.from('receipts').upload(path, file, { contentType: file.type || 'image/jpeg' })

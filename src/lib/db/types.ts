@@ -26,8 +26,11 @@ export interface Repo {
   addSettlement(s: Settlement): Promise<void>
   /** Resolve an invite token to a preview without joining. */
   previewInvite(token: string): Promise<{ trip: Trip; members: Member[] } | null>
-  /** Join via token; claimMemberId links the caller to an existing placeholder. Returns trip id. */
-  acceptInvite(token: string, claimMemberId?: string): Promise<string>
+  /**
+   * Join via invite token. No email verification: the link grants access; the email is only a "this is me" label,
+   * so a returning friend who types the same email gets back into the same member seat. Returns the trip id.
+   */
+  acceptInvite(token: string, opts?: { claimMemberId?: string; name?: string; email?: string }): Promise<string>
   uploadReceipt(tripId: string, file: Blob): Promise<string>
   subscribe(tripId: string, cb: () => void): () => void
   /** Demo mode only: switchable mock users. */

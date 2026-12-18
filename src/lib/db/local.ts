@@ -132,16 +132,19 @@ export function createLocalRepo(): Repo {
       const s = load(), trip = s.trips.find((t) => t.inviteToken === token)
       return trip ? { trip, members: s.members.filter((m) => m.tripId === trip.id) } : null
     },
-    async acceptInvite(token, claimMemberId) {
+    async acceptInvite(token, o) {
       const s = load(), u = need(s), trip = s.trips.find((t) => t.inviteToken === token)
       if (!trip) throw new Error('Invite link is invalid or expired')
-      const existing = s.members.find((m) => m.tripId === trip.id && m.userId === u.id)
-      if (!existing) {
-        const claim = claimMemberId ? s.members.find((m) => m.id === claimMemberId && m.tripId === trip.id && m.userId === null) : undefined
-        if (claim) { claim.userId = u.id; claim.status = 'accepted'; claim.email ??= u.email }
-        else s.members.push({ id: uid(), tripId: trip.id, userId: u.id, name: u.name, email: u.email, status: 'accepted', role: 'member' })
-        log(s, { tripId: trip.id, action: 'joined', summary: `${claim?.name ?? u.name} joined the trip` })
-      } else existing.status = 'accepted'
+      const email = o?.email?.trim().toLowerCase() || undefined, name = o?.name?.trim() || u.name
+      const mine = s.members.find((m) => m.tripId === trip.id && m.userId === u.id)
+      if (mine) { mine.status = 'accepted'; save(s); return trip.id }
+      if (email && s.members.some((m) => m.tripId === trip.id && m.role === 'admin' && m.email?.toLowerCase() === email)) throw new Error('That email belongs to the trip organiser. Use a different email.')
+      // same email as an existing seat = returning friend: take that seat over (the old session loses access)
+      const seat = (email ? s.members.find((m) => m.tripId === trip.id && m.role !== 'admin' && m.email?.toLowerCase() === email) : undefined)
+        ?? (o?.claimMemberId ? s.members.find((m) => m.id === o.claimMemberId && m.tripId === trip.id && m.userId === null) : undefined)
+      if (seat) { seat.userId = u.id; seat.status = 'accepted'; seat.email = email ?? seat.email }
+      else s.members.push({ id: uid(), tripId: trip.id, userId: u.id, name, email, status: 'accepted', role: 'member' })
+      log(s, { tripId: trip.id, action: 'joined', summary: `${seat?.name ?? name} joined the trip` })
       save(s); return trip.id
     },
     async uploadReceipt() { return '' }, // demo mode keeps no image blobs

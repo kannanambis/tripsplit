@@ -271,3 +271,44 @@ describe('removing and releasing members', () => {
     expect(await as(C, () => rows(`select 1 from expense_splits where member_id=$1`, [g]))).toHaveLength(1)
   })
 })
+
+describe('join with name + email (no verification)', () => {
+  const joinWith = async (user: string, trip: string, o: { name?: string; email?: string; claim?: string }) => {
+    const tk = await token(trip)
+    return as(user, () => db.query(`select accept_trip_invite($1, $2, $3, $4)`, [tk, o.claim ?? null, o.name ?? null, o.email ?? null]))
+  }
+  const seat = async (trip: string, email: string) => (await rows(`select id, user_id, name from trip_members where trip_id=$1 and lower(email)=lower($2)`, [trip, email]))[0]
+  it('a friend joins with a name and an email and gets in', async () => {
+    const t = await newTrip(A, 'Open door'); await joinWith(G, t, { name: 'Gowdam', email: 'Gowdam@Example.com' })
+    expect(await seat(t, 'gowdam@example.com')).toMatchObject({ user_id: G, name: 'Gowdam' })
+    expect(await as(G, () => rows(`select 1 from trips where id=$1`, [t]))).toHaveLength(1)
+  })
+  it('coming back on a new device with the same email gets the SAME seat; the old session loses access; expenses stay', async () => {
+    const t = await newTrip(A, 'Return'); const a = await memberOf(t, A)
+    await joinWith(B, t, { name: 'Bob', email: 'bob@example.com' }); const bobSeat = (await seat(t, 'bob@example.com')).id
+    await as(A, () => db.query(`select save_expense($1::jsonb)`, [JSON.stringify(expensePayload(t, a, bobSeat))]))
+    await joinWith(C, t, { name: 'Bob (new phone)', email: ' BOB@example.com ' })       // typed differently, same address
+    expect(await seat(t, 'bob@example.com')).toMatchObject({ id: bobSeat, user_id: C, name: 'Bob' })
+    expect((await rows(`select count(*)::int as n from trip_members where trip_id=$1`, [t]))[0].n).toBe(2) // no duplicate
+    expect(await as(B, () => rows(`select 1 from trips where id=$1`, [t]))).toHaveLength(0)
+    expect(await as(C, () => rows(`select 1 from expense_splits where member_id=$1`, [bobSeat]))).toHaveLength(1)
+  })
+  it('the organiser\'s seat cannot be taken by typing their email', async () => {
+    const t = await newTrip(A, 'Mine')
+    expect(await fails(joinWith(G, t, { name: 'Mallory', email: 'alice@x.test' }))).toBe(true)
+    expect((await rows(`select user_id from trip_members where trip_id=$1 and role='admin'`, [t]))[0].user_id).toBe(A)
+  })
+  it('claiming a placeholder also records the email, and email still works without claiming', async () => {
+    const t = await newTrip(A, 'Claim+'); const dev = (await as(A, () => rows(`insert into trip_members (trip_id, name) values ($1,'Dev') returning id`, [t])))[0].id as string
+    await joinWith(B, t, { name: 'Bobby', email: 'dev@example.com', claim: dev })
+    expect(await seat(t, 'dev@example.com')).toMatchObject({ id: dev, user_id: B })
+  })
+  it('works without an email too (plain guest) and the old 2-arg call still works', async () => {
+    const t = await newTrip(A, 'No email'); await joinWith(B, t, { name: 'Anon' }); await join(C, t)
+    expect((await rows(`select count(*)::int as n from trip_members where trip_id=$1`, [t]))[0].n).toBe(3)
+  })
+  it('an outsider still cannot read members (and emails) of a trip they have not joined', async () => {
+    const t = await newTrip(A, 'Private emails'); await joinWith(B, t, { name: 'Bob', email: 'bob2@example.com' })
+    expect(await as(G, () => rows(`select email from trip_members where trip_id=$1`, [t]))).toHaveLength(0)
+  })
+})

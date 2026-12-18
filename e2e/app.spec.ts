@@ -72,16 +72,44 @@ test('insights charts load lazily', async ({ page }) => {
   await expect(page.locator('svg.recharts-surface').first()).toBeVisible()
 })
 
-test('guest joins via invite link and claims the placeholder name', async ({ page }) => {
+const joinForm = async (page: Page, name: string, email: string) => {
+  await page.getByLabel('Your name').fill(name)
+  await page.getByLabel('Your email').fill(email)
+  await page.getByRole('button', { name: 'Continue' }).click()
+}
+
+test('friend joins with name + email (no verification) and claims the placeholder', async ({ page }) => {
   await page.getByRole('button', { name: 'Sign out' }).click()
   await page.goto('/#/invite/demo-invite-tokyo')
-  await page.getByLabel('Guest name').fill('Dev')
-  await page.getByRole('button', { name: 'Join', exact: true }).click()
+  await joinForm(page, 'Dev', 'dev@example.com')
   await page.getByRole('button', { name: /I'm Dev/ }).click()
   await expect(page.getByRole('heading', { name: 'Tokyo & Kyoto 2026' })).toBeVisible()
+  await expect(page.getByText('$1,180.00')).toBeVisible()          // can see the trip's expenses straight away
   await page.getByRole('tab', { name: 'People' }).click()
-  await expect(page.getByText('Dev (not joined yet)')).toBeVisible()
   await expect(page.getByText('(you)')).toBeVisible()
+})
+
+test('join form validates, and a returning friend with the same email gets the same seat', async ({ page }) => {
+  await page.getByRole('button', { name: 'Sign out' }).click()
+  await page.goto('/#/invite/demo-invite-tokyo')
+  await joinForm(page, 'Gowdam', 'not-an-email')
+  await expect(page.getByRole('alert')).toContainText('valid email')
+  await joinForm(page, 'Gowdam', 'Gowdam@Example.com')
+  await page.getByRole('button', { name: /^Join as Gowdam/ }).click()
+  await expect(page.getByRole('heading', { name: 'Tokyo & Kyoto 2026' })).toBeVisible()
+
+  let message = ''                                                  // guest sign-out is warned, and tells them how to get back
+  page.once('dialog', (d) => { message = d.message(); void d.accept() })
+  await page.getByRole('button', { name: 'Sign out' }).first().click()
+  expect(message).toContain('invite link')
+
+  await page.goto('/#/invite/demo-invite-tokyo')                    // "new phone": fresh session, same email
+  await joinForm(page, 'Gowdam again', 'gowdam@example.com')
+  await page.getByRole('button', { name: /^Join as/ }).click()
+  await page.getByRole('tab', { name: 'People' }).click()
+  await expect(page.locator('main li').filter({ hasText: 'Gowdam' })).toHaveCount(1)   // still one Gowdam seat, not two
+  await expect(page.locator('main li').filter({ hasText: 'Gowdam' })).toContainText('(you)') // and it's the new session's
+  await expect(page.locator('main').getByText('Gowdam again')).toHaveCount(0)
 })
 
 test('dark mode toggles and persists', async ({ page }) => {
@@ -96,18 +124,6 @@ test('mobile viewport: bottom nav, no horizontal overflow', async ({ page }) => 
   await openTrip(page)
   await expect(page.getByRole('navigation', { name: 'Primary' })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
-})
-
-test('guest is warned before signing out, and can cancel', async ({ page }) => {
-  await page.getByRole('button', { name: 'Sign out' }).first().click()
-  await page.goto('/#/invite/demo-invite-tokyo')
-  await page.getByLabel('Guest name').fill('Gowdam')
-  await page.getByRole('button', { name: 'Join', exact: true }).click()
-  let message = ''
-  page.once('dialog', (d) => { message = d.message(); void d.dismiss() })
-  await page.getByRole('button', { name: 'Sign out' }).first().click()
-  expect(message).toContain('lose access')
-  await expect(page.getByRole('button', { name: /^Join as Gowdam/ })).toBeVisible() // still signed in
 })
 
 test('admin: removing someone who is in expenses is refused; release lets a member re-join', async ({ page }) => {
