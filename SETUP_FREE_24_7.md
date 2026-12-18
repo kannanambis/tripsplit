@@ -5,7 +5,7 @@ Until you do this, the app still works in **Local Demo Mode** (data stays in you
 
 ## 1. Supabase — create the database (click 1)
 1. Sign in at <https://supabase.com> → **New project** (free plan). Wait ~2 min.
-2. **SQL Editor → New query** → paste all of `supabase/migrations/001_initial_schema.sql` → **Run**.
+2. **SQL Editor → New query** → paste all of `supabase/migrations/20261218000000_initial_schema.sql` → **Run**.
 3. **Project Settings → API**: copy the **Project URL** and the **anon public key** (you need both in step 3).
 
 ## 2. Supabase — turn on sign-in (click 2)

@@ -49,7 +49,7 @@ beforeAll(async () => {
   db = new PGlite({ extensions: { pgcrypto } })
   await db.exec('create extension pgcrypto')
   await db.exec(SUPABASE_STUBS)
-  await db.exec(readFileSync('supabase/migrations/001_initial_schema.sql', 'utf8'))
+  await db.exec(readFileSync('supabase/migrations/20261218000000_initial_schema.sql', 'utf8'))
   for (const [u, n] of [[A, 'alice'], [B, 'bob'], [C, 'carol']]) await db.query(`insert into auth.users (id, email, raw_user_meta_data) values ($1, $2, $3)`, [u, `${n}@x.test`, JSON.stringify({ name: n })])
 }, 60_000)
 
