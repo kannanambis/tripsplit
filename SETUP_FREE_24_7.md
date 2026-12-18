@@ -51,6 +51,12 @@ npm run dev
 npm test && npm run build
 ```
 
+## Before you rely on it
+- **No automatic backups on the free Supabase plan.** After each trip, open **Expenses → CSV** (and **PDF report**) and keep a copy.
+- Friends' sessions live in their browser; iPhones can clear them after ~7 days of non-use. They just reopen the invite link and enter the same email to get back into the same seat.
+- Invite links expire after 90 days.
+- Guests can sign in without email, so anyone with the invite link can join that trip — share it only with people you trust, and use **Remove** / **Let them re-join** on the People tab if needed.
+
 ## Tests
 - `npm test` — 55 tests: money/split/debt logic, receipt parser, and the **database schema + RLS policies run on an in-memory Postgres** (outsiders can't read or write, no privilege escalation, placeholder claim works).
 - `npm run test:e2e` — 11 browser tests against the production build.

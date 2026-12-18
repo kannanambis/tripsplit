@@ -2,6 +2,7 @@ import { Copy, Download, FileText, Mail, Pencil, QrCode, Search, Trash2, UserPlu
 import { QRCodeSVG } from 'qrcode.react'
 import { useMemo, useState } from 'react'
 import { getRate } from '../lib/currency'
+import { localDate } from '../lib/dates'
 import { repo } from '../lib/db'
 import { uid } from '../lib/db/types'
 import { computeBalances, directDebts, nativeCurrencies, simplifyDebts } from '../lib/debts'
@@ -50,7 +51,7 @@ export function ExpensesPanel({ b, me, reload, onEdit }: PanelProps) {
         <ul className="space-y-2">{list.map((e) => (
           <li key={e.id}><Card className="flex items-center gap-3 !p-3">
             <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-brand-50 text-xs font-semibold text-brand-700 dark:bg-brand-700/20">{e.category.slice(0, 3)}</div>
-            <div className="min-w-0 flex-1"><p className="truncate font-medium">{e.description}{e.recurringGroup && <span className="ml-2"><Badge>repeats</Badge></span>}</p>
+            <div className="min-w-0 flex-1"><p className="line-clamp-2 break-words font-medium">{e.description}{e.recurringGroup && <span className="ml-2"><Badge>repeats</Badge></span>}</p>
               <p className="truncate text-xs text-slate-500">{e.date} · {e.payers.map((p) => n[p.memberId]).join(' + ')} paid · {e.splitMode}</p></div>
             <div className="text-right"><p className="font-semibold">{fmt(e.amount, e.currency)}</p>{e.currency !== b.trip.baseCurrency && <p className="text-xs text-slate-500">{fmt(e.baseAmount, b.trip.baseCurrency)}</p>}</div>
             {onEdit && <Button variant="ghost" size="sm" aria-label={`Edit ${e.description}`} onClick={() => onEdit(e)}><Pencil size={14} /></Button>}
@@ -137,7 +138,7 @@ function SettleModal({ b, initial, cur, lockedCur, onClose, onDone }: { b: TripB
       if (from === to) throw new Error('Pick two different people')
       if (!(amount > 0)) throw new Error('Enter an amount')
       const rate = currency === b.trip.baseCurrency ? 1 : (await getRate(currency, b.trip.baseCurrency)).rate
-      await repo.addSettlement({ id: uid(), tripId: b.trip.id, fromMember: from, toMember: to, amount, currency, baseAmount: convert(amount, currency, b.trip.baseCurrency, rate), method, date: new Date().toISOString().slice(0, 10), note })
+      await repo.addSettlement({ id: uid(), tripId: b.trip.id, fromMember: from, toMember: to, amount, currency, baseAmount: convert(amount, currency, b.trip.baseCurrency, rate), method, date: localDate(), note })
       onDone()
     } catch (e) { setErr((e as Error).message) }
   }

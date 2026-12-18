@@ -26,3 +26,17 @@ Cash               50.00`
     expect(parseReceipt('Shop\n5 Mar 2026\nTotal 1.00').date).toBe('2026-03-05')
   })
 })
+
+import { esc } from './export'
+import { localDate } from './dates'
+describe('CSV safety and dates', () => {
+  it('neutralises spreadsheet formulas but leaves numbers and normal text alone', () => {
+    expect(esc('=HYPERLINK("http://evil","x")')).toBe(`"'=HYPERLINK(""http://evil"",""x"")"`)
+    expect(esc('+1+1')).toBe(`"'+1+1"`); expect(esc('@SUM(A1)')).toBe(`"'@SUM(A1)"`); expect(esc('-cmd|calc')).toBe(`"'-cmd|calc"`)
+    expect(esc('-12.50')).toBe('"-12.50"'); expect(esc('Dinner, "late"')).toBe('"Dinner, ""late"""')
+  })
+  it('localDate uses the local calendar day, not UTC', () => {
+    expect(localDate(new Date(2026, 2, 5, 0, 30))).toBe('2026-03-05') // 00:30 local is still the 5th even if UTC says the 4th
+    expect(localDate(new Date(2026, 11, 31, 23, 59))).toBe('2026-12-31')
+  })
+})

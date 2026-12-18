@@ -32,7 +32,7 @@ export default function TripPage() {
         <Button onClick={() => setForm({})}><Plus size={16} />Add expense</Button>
       </div>
       <div className="flex gap-1 overflow-x-auto border-b border-slate-200 dark:border-slate-800" role="tablist">{TABS.map(([k, l]) => (
-        <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn('whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium', tab === k ? 'border-brand-600 text-brand-700 dark:text-brand-500' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200')}>{l}</button>))}</div>
+        <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn('flex-1 whitespace-nowrap border-b-2 px-0.5 py-2 text-center text-xs font-medium min-[360px]:text-[13px] sm:flex-none sm:px-3 sm:text-sm', tab === k ? 'border-brand-600 text-brand-700 dark:text-brand-500' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200')}>{l}</button>))}</div>
       {tab === 'expenses' && <ExpensesPanel {...props} onEdit={(e) => setForm({ edit: e })} />}
       {tab === 'balances' && <BalancesPanel {...props} />}
       {tab === 'insights' && <Suspense fallback={<p className="text-slate-500">Loading charts…</p>}><InsightsPanel {...props} /></Suspense>}

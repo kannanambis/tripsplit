@@ -2,7 +2,12 @@ import { fmt, toMajor } from './money'
 import { computeBalances, simplifyDebts } from './debts'
 import type { TripBundle } from './types'
 
-const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`
+/** Quote a CSV cell and neutralise spreadsheet formulas (=, +, -, @ at the start) so a hostile expense name can't run in Excel. */
+export const esc = (v: string | number) => {
+  let s = String(v)
+  if (/^[=+@\t\r]/.test(s) || (/^-/.test(s) && !/^-?\d+(\.\d+)?$/.test(s))) s = `'${s}`
+  return `"${s.replace(/"/g, '""')}"`
+}
 const names = (b: TripBundle) => Object.fromEntries(b.members.map((m) => [m.id, m.name]))
 
 export function ledgerCsv(b: TripBundle): string {

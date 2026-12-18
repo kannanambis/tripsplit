@@ -111,6 +111,7 @@ export function createLocalRepo(): Repo {
     },
     async saveExpense(e, prev) {
       const s = load(); guard(s, e.tripId)
+      e = { ...e, createdBy: e.createdBy || cur(s)?.id || '' }
       const i = s.expenses.findIndex((x) => x.id === e.id)
       if (i >= 0) s.expenses[i] = e; else s.expenses.push(e)
       log(s, prev ? { tripId: e.tripId, action: 'edited', summary: `edited "${e.description}"`, diff: describeDiff(prev, e) }

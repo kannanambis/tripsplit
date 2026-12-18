@@ -1,6 +1,7 @@
 import { Camera, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { getRate, type Rate } from '../lib/currency'
+import { localDate } from '../lib/dates'
 import { repo } from '../lib/db'
 import { uid } from '../lib/db/types'
 import { convert, decimals, fmt, toMajor, toMinor } from '../lib/money'
@@ -22,7 +23,7 @@ interface Props { trip: Trip; members: Member[]; meId: string; initial?: Expense
 export function ExpenseForm({ trip, members, meId, initial, onClose, onSaved }: Props) {
   const ids = members.map((m) => m.id)
   const nameOf = (id: string) => members.find((m) => m.id === id)?.name ?? '?'
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localDate()
   // Percent/shares inputs are not stored, so editing those falls back to lossless exact amounts.
   const startMode: SplitMode = !initial ? 'equal' : initial.splitMode === 'percent' || initial.splitMode === 'shares' ? 'exact' : initial.splitMode
   const cur0 = initial?.currency ?? trip.baseCurrency

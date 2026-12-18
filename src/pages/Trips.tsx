@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom'
 import { CurrencySelect } from '../components/CurrencySelect'
 import { Button, Card, ErrorText, Field, Input, Modal } from '../components/ui'
 import { repo } from '../lib/db'
+import { localDate } from '../lib/dates'
 import type { Trip } from '../lib/types'
 import { useAuth } from '../state'
 
@@ -32,7 +33,7 @@ export default function Trips() {
 
 function NewTrip({ onClose }: { onClose: () => void }) {
   const nav = useNavigate(), { user } = useAuth()
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localDate()
   const [f, setF] = useState({ title: '', emoji: '🗼', startDate: today, endDate: today, baseCurrency: 'USD' })
   const [err, setErr] = useState('')
   const submit = async (e: FormEvent) => {
