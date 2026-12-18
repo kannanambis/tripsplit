@@ -118,3 +118,15 @@ export function simplifyDebts(balances: Bal): Transfer[] {
   return groups.flatMap(greedy)
 }
 
+
+/** Per-member totals in the trip base currency: what they paid vs. what they consumed. */
+export function memberTotals(expenses: Expense[]): Record<string, { paid: number; owed: number }> {
+  const t: Record<string, { paid: number; owed: number }> = {}
+  const row = (id: string) => (t[id] ??= { paid: 0, owed: 0 })
+  for (const e of expenses) {
+    const v = inView(e, { kind: 'base' })
+    v.payers.forEach((p) => { row(p.memberId).paid += p.amount })
+    v.splits.forEach((s) => { row(s.memberId).owed += s.amount })
+  }
+  return t
+}

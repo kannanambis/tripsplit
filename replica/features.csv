@@ -1,0 +1,25 @@
+feature,area,priority,original,clone,notes
+Create trips with dates/emoji/home currency,groups,must,yes,yes,150+ currencies via Frankfurter
+Invite link + QR,groups,must,yes,yes,#/invite/:token
+Placeholder members + claim on join,groups,must,yes,yes,accept_trip_invite(token claim_member)
+Admin vs member roles + RLS,groups,must,yes,yes,enforced in SQL and demo repo
+Equal split with include/exclude,splitting,must,yes,yes,
+Exact amounts with remaining,splitting,must,yes,yes,
+Percentages,splitting,must,yes,yes,must sum to 100
+Shares/weights,splitting,should,yes,yes,
+Itemised split with tax/service/tip,splitting,should,pro,yes,proportional allocation
+Multiple payers,splitting,should,pro,yes,
+Recurring expenses,splitting,could,pro,yes,daily until date (max 60)
+Receipt scan (OCR),splitting,could,pro,yes,tesseract.js on-device
+Multi-currency with stored rate,currency,must,pro,yes,manual override + offline fallback
+Converted vs native balances,currency,should,pro,yes,
+Simplify debts (min transfers),balances,must,yes,yes,exact for <=16 people
+Settle up partial/full + method memo,settle,must,yes,yes,
+Charts (category/day/person),insights,should,pro,yes,Recharts
+Search + filters,search,should,pro,yes,
+Activity feed with diffs,audit,should,yes,yes,
+CSV + printable PDF,export,should,pro,yes,
+PWA + offline queue,platform,should,partial,yes,IndexedDB queue replayed on reconnect
+Dark mode + mobile nav,platform,should,yes,yes,
+Bank-linked payments,settle,could,pro,skip,regulated
+Push/email reminders,notify,could,pro,skip,needs paid infra
