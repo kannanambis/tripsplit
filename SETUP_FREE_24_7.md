@@ -17,6 +17,12 @@ Until you do this, the app still works in **Local Demo Mode** (data stays in you
 **Authentication → URL Configuration**
 - **Site URL** and **Redirect URLs**: your Pages address, e.g. `https://<your-user>.github.io/<repo>/` (add `http://localhost:5173/` for local dev).
 
+**Who can create trips (important).** Only emails on an allowlist can create trips; everyone else (including guests) can only *join by invite*. After running both migration files, add yourself once in the SQL Editor — keep your email out of the repo:
+```sql
+insert into public.trip_creators (email) values ('you@example.com');
+```
+Then sign in on the site with that email (emailed link) and you'll see **New trip**. The `supabase/migrations/` files run in name order.
+
 ## 3. GitHub — add the two secrets (click 3)
 Repo → **Settings → Secrets and variables → Actions → New repository secret**
 | Name | Value |
@@ -46,5 +52,6 @@ npm test && npm run build
 ```
 
 ## Tests
-- `npm test` — 47 tests: money/split/debt logic, receipt parser, and the **database schema + RLS policies run on an in-memory Postgres** (outsiders can't read or write, no privilege escalation, placeholder claim works).
-- `npm run test:e2e` — 9 browser tests against the production build.
+- `npm test` — 55 tests: money/split/debt logic, receipt parser, and the **database schema + RLS policies run on an in-memory Postgres** (outsiders can't read or write, no privilege escalation, placeholder claim works).
+- `npm run test:e2e` — 11 browser tests against the production build.
+- `npm run test:live` — manual check of the *deployed* site (guest can't create trips or read others').

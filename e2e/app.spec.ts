@@ -97,3 +97,29 @@ test('mobile viewport: bottom nav, no horizontal overflow', async ({ page }) => 
   await expect(page.getByRole('navigation', { name: 'Primary' })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 })
+
+test('guest is warned before signing out, and can cancel', async ({ page }) => {
+  await page.getByRole('button', { name: 'Sign out' }).first().click()
+  await page.goto('/#/invite/demo-invite-tokyo')
+  await page.getByLabel('Guest name').fill('Gowdam')
+  await page.getByRole('button', { name: 'Join', exact: true }).click()
+  let message = ''
+  page.once('dialog', (d) => { message = d.message(); void d.dismiss() })
+  await page.getByRole('button', { name: 'Sign out' }).first().click()
+  expect(message).toContain('lose access')
+  await expect(page.getByRole('button', { name: /^Join as Gowdam/ })).toBeVisible() // still signed in
+})
+
+test('admin: removing someone who is in expenses is refused; release lets a member re-join', async ({ page }) => {
+  await openTrip(page)
+  await page.getByRole('tab', { name: 'People' }).click()
+  await page.getByRole('button', { name: 'Remove Dev (not joined yet)' }).click() // confirm dialog auto-dismissed -> nothing happens
+  page.once('dialog', (d) => void d.accept())
+  await page.getByRole('button', { name: 'Remove Dev (not joined yet)' }).click()
+  await expect(page.getByRole('alert')).toContainText('appears in expenses')
+  page.once('dialog', (d) => void d.accept())
+  await page.getByRole('button', { name: 'Let them re-join' }).first().click()
+  await expect(page.getByText('placeholder')).toHaveCount(2) // Dev + the member just released
+  await page.getByRole('tab', { name: 'Activity' }).click()
+  await expect(page.getByText(/was reset so they can re-join/)).toBeVisible()
+})

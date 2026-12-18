@@ -88,6 +88,12 @@ export function createSupabaseRepo(): Repo {
     async linkEmail(email) { const { error } = await sb.auth.updateUser({ email }); if (error) throw error },
     async signOut() { await sb.auth.signOut() },
 
+    async canCreateTrips() { try { return (await q<boolean>(sb.rpc('can_create_trips'))) === true } catch { return false } },
+    async removeMember(id) {
+      const { error } = await sb.from('trip_members').delete().eq('id', id)
+      if (error) throw new Error(/foreign key|violates/i.test(error.message) ? 'This person appears in expenses or payments, so they cannot be deleted. Use "Let them re-join" instead.' : error.message)
+    },
+    async releaseMember(id) { await q(sb.rpc('release_member', { p_member: id })) },
     async listTrips() {
       const rows = await q<TripRow[]>(sb.from('trips').select('*, trip_invites(token)').order('created_at', { ascending: false }))
       return rows.map((r) => toTrip(r))

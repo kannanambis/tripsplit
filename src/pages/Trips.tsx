@@ -10,14 +10,14 @@ import { useAuth } from '../state'
 const EMOJIS = ['🗼', '🏝️', '🏔️', '🚗', '🏕️', '🌆', '🎿', '✈️']
 export default function Trips() {
   const [trips, setTrips] = useState<Trip[] | null>(null)
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(false), [canCreate, setCanCreate] = useState(false)
   const { user } = useAuth()
-  useEffect(() => { void repo.listTrips().then(setTrips) }, [user?.id])
+  useEffect(() => { void repo.listTrips().then(setTrips); void repo.canCreateTrips().then(setCanCreate) }, [user?.id])
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between"><h1 className="text-2xl font-bold">My trips</h1><Button onClick={() => setOpen(true)}><Plus size={16} />New trip</Button></div>
+      <div className="flex items-center justify-between"><h1 className="text-2xl font-bold">My trips</h1>{canCreate && <Button onClick={() => setOpen(true)}><Plus size={16} />New trip</Button>}</div>
       {trips === null ? <p className="text-slate-500">Loading…</p> : trips.length === 0 ? (
-        <Card className="py-10 text-center text-slate-500">No trips yet. Create one, then share the invite link with your friends.</Card>
+        <Card className="py-10 text-center text-slate-500">{canCreate ? 'No trips yet. Create one, then share the invite link with your friends.' : 'You have no trips yet. Ask the trip organiser to send you an invite link.'}</Card>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">{trips.map((t) => (
           <Link key={t.id} to={`/trip/${t.id}`}><Card className="flex items-center gap-4 transition-shadow hover:shadow-md">

@@ -72,6 +72,20 @@ export function createLocalRepo(): Repo {
     async linkEmail(email) { const s = load(), u = need(s); u.email = email; u.isGuest = false; save(s); emitAuth() },
     async signOut() { const s = load(); s.currentUserId = null; save(s); emitAuth() },
 
+    async canCreateTrips() { return true }, // demo mode: everyone is their own admin
+    async removeMember(id) {
+      const s = load(), m = s.members.find((x) => x.id === id); if (!m) return
+      if (guard(s, m.tripId).role !== 'admin') throw new Error('Only the trip admin can remove people')
+      const used = s.expenses.some((e) => e.payers.some((p) => p.memberId === id) || e.splits.some((p) => p.memberId === id)) || s.settlements.some((x) => x.fromMember === id || x.toMember === id)
+      if (used) throw new Error('This person appears in expenses or payments, so they cannot be deleted. Use "Let them re-join" instead.')
+      s.members = s.members.filter((x) => x.id !== id); save(s)
+    },
+    async releaseMember(id) {
+      const s = load(), m = s.members.find((x) => x.id === id); if (!m) return
+      if (guard(s, m.tripId).role !== 'admin') throw new Error('Only the trip admin can do this')
+      if (m.role === 'admin') throw new Error('You cannot release an admin')
+      m.userId = null; m.status = 'placeholder'; log(s, { tripId: m.tripId, action: 'joined', summary: `${m.name} was reset so they can re-join` }); save(s)
+    },
     async listTrips() {
       const s = load(), u = cur(s)
       const ids = new Set(s.members.filter((x) => x.userId === u?.id && x.status === 'accepted').map((x) => x.tripId))

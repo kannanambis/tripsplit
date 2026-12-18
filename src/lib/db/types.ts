@@ -11,9 +11,15 @@ export interface Repo {
   signOut(): Promise<void>
   /** Attach an email to a guest account so they can sign back in later. */
   linkEmail(email: string): Promise<void>
+  /** Only allow-listed, signed-in (non-guest) accounts may create trips; everyone else joins by invite. */
+  canCreateTrips(): Promise<boolean>
   listTrips(): Promise<Trip[]>
   createTrip(t: Omit<Trip, 'id' | 'createdBy' | 'inviteToken'>, creatorName: string): Promise<Trip>
   getBundle(tripId: string): Promise<TripBundle>
+  /** Admin: delete a member. Refused by the database if they appear in any expense or payment. */
+  removeMember(memberId: string): Promise<void>
+  /** Admin: turn a joined member back into a claimable placeholder so they can re-join. */
+  releaseMember(memberId: string): Promise<void>
   addPlaceholder(tripId: string, name: string, email?: string): Promise<Member>
   saveExpense(e: Expense, prev?: Expense): Promise<void>
   deleteExpense(e: Expense): Promise<void>

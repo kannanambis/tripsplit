@@ -169,6 +169,7 @@ export function ActivityPanel({ b }: PanelProps) {
 
 /* ───────────── People: invite link, QR, placeholders ───────────── */
 export function PeoplePanel({ b, me, reload }: PanelProps) {
+  const act = async (fn: () => Promise<void>) => { setErr(''); try { await fn(); reload() } catch (e) { setErr((e as Error).message) } }
   const link = `${location.origin}${location.pathname}#/invite/${b.trip.inviteToken}`
   const [qr, setQr] = useState(false), [copied, setCopied] = useState(false), [name, setName] = useState(''), [email, setEmail] = useState(''), [err, setErr] = useState('')
   const tone = { accepted: 'green', invited: 'amber', placeholder: 'slate', declined: 'red' } as const
@@ -182,11 +183,14 @@ export function PeoplePanel({ b, me, reload }: PanelProps) {
           <a href={`mailto:?subject=${encodeURIComponent(`Join ${b.trip.title} on TripSplit`)}&body=${encodeURIComponent(`Join our trip expenses: ${link}`)}`}><Button variant="secondary" size="sm"><Mail size={14} />Email invite</Button></a></div></Card>
       <Card><h3 className="mb-2 font-semibold">Members</h3>
         <ul className="divide-y divide-slate-100 dark:divide-slate-800">{b.members.map((m) => (
-          <li key={m.id} className="flex items-center justify-between py-2"><span>{m.name}{m.role === 'admin' && <span className="ml-2 text-xs text-slate-500">admin</span>}{m.id === me.id && <span className="ml-1 text-xs text-slate-500">(you)</span>}</span><Badge tone={tone[m.status]}>{m.status}</Badge></li>))}</ul></Card>
+          <li key={m.id} className="flex items-center justify-between py-2"><span>{m.name}{m.role === 'admin' && <span className="ml-2 text-xs text-slate-500">admin</span>}{m.id === me.id && <span className="ml-1 text-xs text-slate-500">(you)</span>}</span><span className="flex items-center gap-2"><Badge tone={tone[m.status]}>{m.status}</Badge>
+            {me.role === 'admin' && m.id !== me.id && m.role !== 'admin' && <>
+              {m.userId && <Button size="sm" variant="ghost" title="Lost access? Reset them, then they open the invite link and claim their name again." onClick={() => { if (confirm(`Reset ${m.name}? They lose access until they re-join with the invite link. Their expenses stay.`)) void act(() => repo.releaseMember(m.id)) }}>Let them re-join</Button>}
+              <Button size="sm" variant="ghost" aria-label={`Remove ${m.name}`} onClick={() => { if (confirm(`Remove ${m.name} from the trip?`)) void act(() => repo.removeMember(m.id)) }}><Trash2 size={14} /></Button></>}</span></li>))}</ul><ErrorText>{err}</ErrorText></Card>
       {me.role === 'admin' && <Card className="space-y-3"><h3 className="font-semibold">Add someone who hasn't joined yet</h3>
         <p className="text-sm text-slate-500">Log expenses for them now. When they open the invite link they can claim this name and everything is already theirs.</p>
         <div className="flex flex-wrap gap-2"><Input className="flex-1" placeholder="Name" aria-label="Placeholder name" value={name} onChange={(e) => setName(e.target.value)} /><Input className="flex-1" type="email" placeholder="Email (optional)" aria-label="Placeholder email" value={email} onChange={(e) => setEmail(e.target.value)} />
-          <Button disabled={!name.trim()} onClick={() => void add()}><UserPlus size={14} />Add</Button></div><ErrorText>{err}</ErrorText></Card>}
+          <Button disabled={!name.trim()} onClick={() => void add()}><UserPlus size={14} />Add</Button></div></Card>}
       {qr && <Modal title="Scan to join" onClose={() => setQr(false)}><div className="grid place-items-center gap-3 p-2"><div className="rounded-xl bg-white p-4"><QRCodeSVG value={link} size={220} /></div><p className="break-all text-center text-xs text-slate-500">{link}</p></div></Modal>}
     </div>
   )

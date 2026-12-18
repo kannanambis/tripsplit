@@ -11,6 +11,11 @@ export function Layout({ children }: { children: ReactNode }) {
   const [linking, setLinking] = useState(false), [email, setEmail] = useState(''), [msg, setMsg] = useState('')
   const loc = useLocation()
   const users = repo.demoUsers?.() ?? []
+  // A guest has no password: signing out throws away their only way back in, so make that explicit.
+  const signOut = () => {
+    if (user?.isGuest && !confirm("You're signed in as a guest. If you sign out you lose access to your trips unless you link an email first (menu → Link email). Sign out anyway?")) return
+    void repo.signOut()
+  }
   return (
     <div className="min-h-screen md:pl-60">
       <aside className="fixed inset-y-0 left-0 hidden w-60 flex-col gap-1 border-r border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 md:flex">
@@ -21,7 +26,7 @@ export function Layout({ children }: { children: ReactNode }) {
       <header className="sticky top-0 z-30 flex items-center justify-between border-b border-slate-200 bg-white/90 px-4 py-2 backdrop-blur dark:border-slate-800 dark:bg-slate-900/90 md:hidden">
         <Link to="/" className="font-bold text-brand-600">TripSplit</Link>
         <div className="flex items-center gap-1"><Button variant="ghost" size="sm" aria-label="Toggle dark mode" onClick={toggle}>{dark ? <Sun size={16} /> : <Moon size={16} />}</Button>
-          {user && <Button variant="ghost" size="sm" aria-label="Sign out" onClick={() => void repo.signOut()}><LogOut size={16} /></Button>}</div>
+          {user?.isGuest && <Button variant="secondary" size="sm" onClick={() => setLinking(true)}>Link email</Button>}{user && <Button variant="ghost" size="sm" aria-label="Sign out" onClick={signOut}><LogOut size={16} /></Button>}</div>
       </header>
       {!hasSupabase && (
         <div className="flex flex-wrap items-center gap-2 bg-amber-100 px-4 py-2 text-sm text-amber-900 dark:bg-amber-500/15 dark:text-amber-100">
@@ -47,7 +52,7 @@ export function Layout({ children }: { children: ReactNode }) {
       {user && <p className="truncate px-1 text-sm font-medium">{user.name}{user.isGuest && <span className="ml-1 text-xs font-normal text-slate-500">(guest)</span>}</p>}
       {user?.isGuest && <Button variant="secondary" size="sm" className="w-full" onClick={() => setLinking(true)}>Link email</Button>}
       <div className="flex gap-2"><Button variant="ghost" size="sm" aria-label="Toggle dark mode" onClick={toggle}>{dark ? <Sun size={16} /> : <Moon size={16} />}</Button>
-        {user && <Button variant="ghost" size="sm" onClick={() => void repo.signOut()}><LogOut size={16} />Sign out</Button>}</div>
+        {user && <Button variant="ghost" size="sm" onClick={signOut}><LogOut size={16} />Sign out</Button>}</div>
     </>)
   }
 }
