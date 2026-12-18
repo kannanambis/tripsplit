@@ -44,3 +44,7 @@ cp .env.example .env     # leave blank for demo mode, or fill both values
 npm run dev
 npm test && npm run build
 ```
+
+## Tests
+- `npm test` — 47 tests: money/split/debt logic, receipt parser, and the **database schema + RLS policies run on an in-memory Postgres** (outsiders can't read or write, no privilege escalation, placeholder claim works).
+- `npm run test:e2e` — 9 browser tests against the production build.

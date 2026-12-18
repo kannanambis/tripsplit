@@ -1,13 +1,14 @@
 import { ArrowLeft, Plus } from 'lucide-react'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ExpenseForm } from '../components/ExpenseForm'
-import { ActivityPanel, BalancesPanel, ExpensesPanel, InsightsPanel, PeoplePanel } from '../components/Panels'
+import { ActivityPanel, BalancesPanel, ExpensesPanel, PeoplePanel } from '../components/Panels'
 import { Button, ErrorText, cn } from '../components/ui'
 import { useBundle } from '../lib/hooks'
 import type { Expense } from '../lib/types'
 import { useAuth } from '../state'
 
+const InsightsPanel = lazy(() => import('../components/Insights')) // keeps Recharts out of the first load
 const TABS = [['expenses', 'Expenses'], ['balances', 'Balances'], ['insights', 'Insights'], ['activity', 'Activity'], ['people', 'People']] as const
 type Tab = (typeof TABS)[number][0]
 
@@ -34,7 +35,7 @@ export default function TripPage() {
         <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cn('whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium', tab === k ? 'border-brand-600 text-brand-700 dark:text-brand-500' : 'border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200')}>{l}</button>))}</div>
       {tab === 'expenses' && <ExpensesPanel {...props} onEdit={(e) => setForm({ edit: e })} />}
       {tab === 'balances' && <BalancesPanel {...props} />}
-      {tab === 'insights' && <InsightsPanel {...props} />}
+      {tab === 'insights' && <Suspense fallback={<p className="text-slate-500">Loading charts…</p>}><InsightsPanel {...props} /></Suspense>}
       {tab === 'activity' && <ActivityPanel {...props} />}
       {tab === 'people' && <PeoplePanel {...props} />}
       {form && <ExpenseForm trip={bundle.trip} members={bundle.members} meId={me.id} initial={form.edit} onClose={() => setForm(null)} onSaved={() => { setForm(null); reload() }} />}
