@@ -11,7 +11,7 @@ Until you do this, the app still works in **Local Demo Mode** (data stays in you
 ## 2. Supabase — turn on sign-in (click 2)
 **Authentication → Sign In / Providers**
 - **Anonymous sign-ins: ON** (this powers *Quick Guest Join*).
-- **Email: ON.** To get the 6-digit code as well as the link, open **Email Templates → Magic Link** and add `{{ .Token }}` to the body.
+- **Email: ON.** The free plan can't customise email templates, so sign-in is by emailed **link** (open it in the same browser you requested it from). Custom SMTP would unlock a 6-digit code.
 - **Google (optional):** needs a free OAuth client from Google Cloud Console. Paste its client ID/secret here and add the callback URL Supabase shows. Skip it and email + guest still work.
 
 **Authentication → URL Configuration**

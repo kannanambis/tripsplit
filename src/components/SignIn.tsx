@@ -20,9 +20,9 @@ export function SignIn({ title = 'Sign in to TripSplit' }: { title?: string }) {
       <div className="space-y-2">
         <div className="flex gap-2"><Input type="email" placeholder="you@email.com" value={email} onChange={(e) => setEmail(e.target.value)} aria-label="Email" />
           <Button disabled={busy || !email} onClick={() => { remember(); void run(async () => { await repo.sendMagicLink(email); setSent(true) }) }}><Mail size={16} />Send</Button></div>
-        {sent && <div className="flex gap-2"><Input inputMode="numeric" maxLength={6} placeholder="6-digit code" value={code} onChange={(e) => setCode(e.target.value)} aria-label="6-digit code" />
+        {sent && demo && <div className="flex gap-2"><Input inputMode="numeric" maxLength={6} placeholder="6-digit code" value={code} onChange={(e) => setCode(e.target.value)} aria-label="6-digit code" />
           <Button disabled={busy || code.length !== 6} onClick={() => void run(() => repo.verifyOtp(email, code))}>Verify</Button></div>}
-        {sent && <p className="text-xs text-slate-500">{demo ? 'Demo mode: type any 6 digits.' : 'Click the link in your email, or type the 6-digit code.'}</p>}
+        {sent && <p className="text-xs text-slate-500">{demo ? 'Demo mode: type any 6 digits.' : 'Check your inbox and click the sign-in link. Open it in this same browser.'}</p>}
       </div>
       <div className="space-y-2 border-t border-slate-200 pt-4 dark:border-slate-800">
         <p className="text-sm font-medium">Just joining a friend's trip?</p>
